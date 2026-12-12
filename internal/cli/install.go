@@ -210,8 +210,11 @@ func (e *env) installBinary(prefix, src string) (string, error) {
 	return dst, nil
 }
 
-// serviceInstalled reports whether the service's units are installed.
+// serviceInstalled reports whether the service's units (or agent) are installed.
 func serviceInstalled() bool {
+	if launchd() {
+		return fileExists(plistPath())
+	}
 	return fileExists(filepath.Join(unitDir(), serviceUnit))
 }
 

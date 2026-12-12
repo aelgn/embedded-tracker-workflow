@@ -173,7 +173,7 @@ func TestRequireSystemd(t *testing.T) {
 // TestServicePrefixOnlyForInstall checks that only `et install` takes
 // --prefix; the other setup commands reject it rather than ignore it.
 func TestServicePrefixOnlyForInstall(t *testing.T) {
-	for _, args := range [][]string{{"install", "agents"}, {"uninstall"}, {"service", "status"}, {"service", "restart"}, {"service", "logs"}} {
+	for _, args := range [][]string{{"install", "agents"}, {"uninstall"}, {"service", "status"}, {"service", "start"}, {"service", "stop"}, {"service", "restart"}, {"service", "logs"}} {
 		args := append(args, "--prefix", "x")
 		code, _, stderr := runCLI(t, "", args...)
 		if code != 2 || !strings.Contains(stderr, "flag provided but not defined: -prefix") {
@@ -220,7 +220,7 @@ func TestUnits(t *testing.T) {
 	if want := `ListenStream=/run/100%%t "my" \dir/x.sock` + "\n"; err != nil || !strings.Contains(sock, want) {
 		t.Errorf("escaped socket path: err %v, want %q in:\n%s", err, want, sock)
 	}
-	long := "/" + strings.Repeat("d", maxSocketPath-1)
+	long := "/" + strings.Repeat("d", maxSocketPath()-1)
 	o = &serviceOpts{bin: "/et", socket: long}
 	if _, _, err := o.units(); err != nil {
 		t.Errorf("socket path of %d bytes: %v", len(long), err)

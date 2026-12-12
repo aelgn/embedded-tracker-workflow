@@ -131,7 +131,7 @@ func TestCompletions(t *testing.T) {
 		// A target goes first.
 		{[]string{"install", "--prefix", "x", ""}, nil, []string{"service", "agents"}},
 		{[]string{"uninstall", ""}, []string{"service", "agents"}, nil},
-		{[]string{"service", ""}, []string{"status", "restart", "logs"}, []string{"install"}},
+		{[]string{"service", ""}, []string{"status", "start", "stop", "restart", "logs"}, []string{"install"}},
 		{[]string{"service", "status", "--"}, nil, []string{"--prefix", "--addr", "--socket", "--db", "--allow", "--host"}},
 		{[]string{"service", "logs", "-"}, nil, []string{"-p", "-s", "-d"}},
 		{[]string{"completion", ""}, []string{"bash", "zsh", "fish"}, nil},

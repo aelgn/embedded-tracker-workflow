@@ -9,7 +9,7 @@ et serve       # Listens on TCP 0.0.0.0:3700 + unix socket; DB at ~/.local/share
 | Flag | Env | Default |
 |---|---|---|
 | `--addr` | `TRACKER_ADDR` | `0.0.0.0:3700` (`""` disables TCP) |
-| `--socket` | `TRACKER_SOCKET` | `$XDG_RUNTIME_DIR/embedded-tracker/tracker.sock`, else `/tmp/embedded-tracker-<uid>/tracker.sock` (`""` disables) |
+| `--socket` | `TRACKER_SOCKET` | `$XDG_RUNTIME_DIR/embedded-tracker/tracker.sock`, else `/tmp/embedded-tracker-<uid>/tracker.sock`; on macOS `$XDG_STATE_HOME` (else `~/.local/state`)`/embedded-tracker/tracker.sock` (`""` disables) |
 | `--db` | `TRACKER_DB` | `$XDG_DATA_HOME/embedded-tracker/tracker.db` |
 | `--allow` | `TRACKER_ALLOW` | none (appends to the built-in allowlist below) |
 | `--host` | `TRACKER_HOSTS` | none (appends trusted `Host` names; see below) |

@@ -14,15 +14,15 @@ Install [mise](https://mise.jdx.dev/) (or install Go 1.26+ and `just` directly),
 mise install
 ```
 
-On WSL2, enable systemd before setting up the background service (see [Install](docs/install.md)).
+The background service runs under systemd on Linux (on WSL2, enable systemd first) and as a launchd agent on macOS (see [Install](docs/install.md)).
 
 ### Installation
 
-Build and install the `et` binary, systemd service, and agent skills:
+Build and install the `et` binary, background service, and agent skills:
 
 ```sh
 just install            # Install ~/.local/bin/et only (override with PREFIX=...)
-just setup              # Run `et install`: binary + systemd service + sandbox socket + agent skills
+just setup              # Run `et install`: binary + service + sandbox socket + agent skills
 just update             # After rebuilding: update installed targets while keeping settings
 ```
 

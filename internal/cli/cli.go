@@ -25,7 +25,8 @@ Server:
   et serve [--addr 0.0.0.0:3700] [-s|--socket PATH] [-d|--db PATH] [--allow CIDR,...]
            [--host NAME,...] [--prune-days 90] [--update-check 24h]
     Serves on TCP and on a unix socket (default $XDG_RUNTIME_DIR/embedded-tracker/
-    tracker.sock, or /tmp/embedded-tracker-<uid>/tracker.sock). Pass "" to disable either.
+    tracker.sock, else /tmp/embedded-tracker-<uid>/tracker.sock, or on macOS
+    ~/.local/state/embedded-tracker/tracker.sock). Pass "" to disable either.
     The database defaults to $TRACKER_DB, else $XDG_DATA_HOME (else
     ~/.local/share)/embedded-tracker/tracker.db.
     Accepts loopback and Docker networks (172.16.0.0/12, 192.168.65.0/24) by
@@ -42,8 +43,9 @@ Setup:
   et install [service|agents] [-p|--prefix ~/.local] [service flags] [--sandbox-bin sandbox]
     With no target, both; either also updates the other if it's installed.
     service: copies et to PREFIX/bin, installs or updates the
-    socket-activated systemd user service (restarts keep the socket) and
-    registers the socket with the sandbox launcher, if it's on PATH.
+    socket-activated systemd user service (restarts keep the socket), or on
+    macOS a launchd agent, and registers the socket with the sandbox
+    launcher, if it's on PATH.
     agents (takes no flags): the skills, instructions and session hooks (where
     supported) for each agent found: Claude Code (~/.claude or claude on PATH),
     Antigravity (~/.gemini or agy on PATH), and Codex (~/.codex or codex on
@@ -56,7 +58,7 @@ Setup:
   et uninstall [service|agents]
     Removes them (with no target, both). Keeps et in PREFIX/bin, the
     database and the saved settings.
-  et service status|restart|logs
+  et service status|start|stop|restart|logs
   et status
     What is installed (the service, its socket, each agent's plugin and
     instructions), whether each copy of et matches this one, and whether
