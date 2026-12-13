@@ -49,7 +49,8 @@ Setup:
     agents (takes no flags): the skills, instructions and session hooks (where
     supported) for each agent found: Claude Code (~/.claude or claude on PATH),
     Antigravity (~/.gemini or agy on PATH), and Codex (~/.codex or codex on
-    PATH, skills and AGENTS.md only), each with a copy of et.
+    PATH, skills and AGENTS.md only), each with a copy of et. On macOS it
+    also allows the socket in Claude Code's sandbox (~/.claude/settings.json).
     The prefix and service flags are saved in ~/.config/embedded-tracker/
     install.json; a re-run changes only the flags given. Service flags:
       [--addr 0.0.0.0:3700] [-s|--socket PATH] [-d|--db PATH]

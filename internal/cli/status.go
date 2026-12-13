@@ -117,6 +117,9 @@ func (e *env) statusRows(self build) []statusRow {
 		switch a.name {
 		case "Claude Code":
 			rows = append(rows, instructionsRow("Claude Code instructions", defaultClaudeMD()))
+			if claudeSandboxApplies() {
+				rows = append(rows, claudeSandboxRow(defaultClaudeSettings(), claudeSandboxSocket()))
+			}
 		case "Codex":
 			rows = append(rows, instructionsRow("Codex instructions", defaultCodexAGENTS()))
 		}

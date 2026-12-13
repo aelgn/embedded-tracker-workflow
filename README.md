@@ -28,7 +28,7 @@ just update             # After rebuilding: update installed targets while keepi
 
 `et install` detects and configures each supported agent it finds:
 
-- **Claude Code**: installs the `et` plugin (skills, hooks, and bundled binary) and adds a short `et` section to `~/.claude/CLAUDE.md`.
+- **Claude Code**: installs the `et` plugin (skills, hooks, and bundled binary) and adds a short `et` section to `~/.claude/CLAUDE.md`; on macOS it also allows the tracker socket in Claude Code's sandbox.
 - **Antigravity**: installs the `et` plugin into `~/.gemini/config/plugins/et` (see [Antigravity](docs/install.md#antigravity)).
 - **Codex**: installs the skills and bundled binary into `~/.codex/skills/` and adds a short `et` section to `~/.codex/AGENTS.md` (skills and instructions only; no session hooks).
 

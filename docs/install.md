@@ -34,6 +34,8 @@ All Claude Code assets live inside a single plugin directory, `~/.claude/skills/
 
 Alongside the plugin, a short marked block is added to `~/.claude/CLAUDE.md` (because plugins cannot register always-on instructions) telling Claude *when* to use the tracker—check or create an issue before non-trivial work, keep status current, file follow-ups—and to keep refs out of commits, PRs, and code since the tracker is local. The skill supplies *how*. Re-running updates the block in place, and uninstalling removes it.
 
+On macOS, it also adds the tracker's socket to `sandbox.network.allowUnixSockets` in `~/.claude/settings.json`. With [Claude Code's sandbox](#claude-codes-sandbox) on, Bash commands cannot otherwise connect to the tracker. See that section for details.
+
 ## Antigravity
 
 The Antigravity plugin installs to `~/.gemini/config/plugins/et`, where the Antigravity app, IDE, and `agy` CLI discover it. It bundles:
@@ -97,5 +99,13 @@ For other container setups, bind-mount the unix socket and set `TRACKER_URL=unix
 4. `http://host.docker.internal:3700` when started with `--add-host=host.docker.internal:host-gateway` or on Docker Desktop
 
 With `curl`, query the default gateway directly: `curl http://$(ip route | awk '/default/{print $3}'):3700/healthz`.
+
+## Claude Code's sandbox
+
+Claude Code can run Bash in its own sandbox (Seatbelt on macOS, bubblewrap on Linux). The sandbox refuses unix socket connections and routes network traffic through a proxy, so by default `et` cannot reach the tracker from inside it. Session reporting is unaffected, because hooks run outside the sandbox.
+
+On macOS, `et install agents` lists the socket in `sandbox.network.allowUnixSockets` in `~/.claude/settings.json`. It uses the saved `--socket` or else the default path. The file is edited in place, so other settings and their order are kept. Any older entry for a default et socket is replaced, so a moved socket leaves nothing stale. `et uninstall agents` removes the entry, along with any objects that removal leaves empty. `et status` reports whether the socket is allowed. If the file is not valid JSON, it is left alone and you get a warning.
+
+On Linux, Claude Code's sandbox cannot allow a socket by path, so et writes nothing there. To use et from a sandboxed session on Linux, add it to `sandbox.excludedCommands` or turn the sandbox off for that session.
 
 A `403 ... not in allowlist` response means the container's source IP falls outside the [built-in allowlist](server.md#run-the-server). The error includes the client IP; add its subnet with `--allow`.
