@@ -209,9 +209,15 @@ section { overflow: auto; padding: 16px; }
   border-radius: 6px;
   color: inherit;
   text-decoration: none;
+  transition: background .12s ease, border-color .12s ease, box-shadow .12s ease;
 }
 .issues a:hover,
 .issues li.selected a { background: var(--sel); }
+.issues li.epic-match > a:not(.card) {
+  background: var(--epic-bg);
+  box-shadow: inset 3px 0 0 var(--epic);
+}
+.issues li.epic-match.selected > a:not(.card) { background: var(--sel); }
 .issues li.epic > a:not(.card) {
   background: var(--epic-bg);
   border-left: 3px solid var(--epic);
@@ -369,6 +375,13 @@ body.single .new-item { max-width: 760px; }
 }
 .issues a.card.epic:hover,
 .issues li.selected a.card.epic { background: var(--sel); }
+.issues li.epic-match > a.card {
+  background: var(--epic-bg);
+  border-color: var(--epic);
+  border-left-color: var(--status, var(--epic));
+  box-shadow: 0 0 0 1px var(--epic), var(--shadow);
+}
+.issues li.epic-match.selected > a.card { background: var(--sel); }
 .card-head { display: flex; align-items: center; gap: 6px; }
 .card.open { --status: var(--open); }
 .card.in_progress { --status: var(--in_progress); }

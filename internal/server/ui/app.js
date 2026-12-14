@@ -50,6 +50,7 @@ const state = {
   epics: [],
   children: [],
   childStatuses: new Set(STATUSES),
+  hoveredEpic: "",
 };
 
 const seqs = { projects: 0, issues: 0, sessions: 0, issue: 0, settings: 0, adr: 0, version: 0 };
@@ -270,6 +271,7 @@ async function route() {
     state.project = project;
     state.label = "";
     state.epic = "";
+    state.hoveredEpic = "";
     $("project").value = project;
     renderLayoutToggle();
     renderNewIssueControls();
@@ -509,6 +511,7 @@ async function loadIssues() {
   $("empty").hidden = issues.length > 0;
   markSelected();
   markSessions();
+  markEpicHighlight();
 }
 
 const labelTags = (i) =>
@@ -540,7 +543,7 @@ function issueRow(i) {
   const sub = [...epicPill(i), ...epicProgress(i), ...labelTags(i), ...sortTime(i)];
   return el(
     "li",
-    { "data-ref": i.ref, class: isEpic ? "epic" : "" },
+    { "data-ref": i.ref, ...(i.epic ? { "data-epic": i.epic } : {}), class: isEpic ? "epic" : "" },
     el(
       "a",
       { href: `#/${i.ref}` },
@@ -556,7 +559,7 @@ function issueCard(i) {
   const isEpic = i.kind === "epic";
   return el(
     "li",
-    { "data-ref": i.ref, class: isEpic ? "epic" : "" },
+    { "data-ref": i.ref, ...(i.epic ? { "data-epic": i.epic } : {}), class: isEpic ? "epic" : "" },
     el(
       "a",
       { href: `#/${i.ref}`, class: `card ${i.status}${isEpic ? " epic" : ""}` },
@@ -821,6 +824,19 @@ function markSelected() {
   for (const li of $("issues").children) {
     li.classList.toggle("selected", li.dataset.ref === state.ref);
   }
+}
+
+function markEpicHighlight() {
+  const ref = state.hoveredEpic;
+  for (const li of $("issues").children) {
+    li.classList.toggle("epic-match", Boolean(ref) && li.dataset.epic === ref);
+  }
+}
+
+function setHoveredEpic(ref) {
+  if (state.hoveredEpic === ref) return;
+  state.hoveredEpic = ref;
+  markEpicHighlight();
 }
 
 // --- Detail pane ---
@@ -1281,6 +1297,12 @@ function init() {
     state.epic = e.target.value;
     guard(loadIssues);
   });
+
+  $("issues").addEventListener("mouseover", (e) => {
+    const epic = e.target.closest("li.epic");
+    setHoveredEpic(epic ? epic.dataset.ref : "");
+  });
+  $("issues").addEventListener("mouseleave", () => setHoveredEpic(""));
 
   $("new-issue").kind.addEventListener("change", updateNewIssueEpicVisibility);
 

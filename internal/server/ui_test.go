@@ -231,3 +231,33 @@ func TestUIVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestUIEpicHoverHighlight(t *testing.T) {
+	js, err := uiFS.ReadFile("ui/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{
+		`"data-epic": i.epic`,
+		`li.classList.toggle("epic-match", Boolean(ref) && li.dataset.epic === ref)`,
+		`$("issues").addEventListener("mouseover"`,
+		`$("issues").addEventListener("mouseleave"`,
+		"markEpicHighlight();",
+	} {
+		if !strings.Contains(string(js), s) {
+			t.Errorf("app.js lacks %s", s)
+		}
+	}
+	css, err := uiFS.ReadFile("ui/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{
+		".issues li.epic-match > a:not(.card)",
+		".issues li.epic-match > a.card",
+	} {
+		if !strings.Contains(string(css), s) {
+			t.Errorf("style.css lacks %s", s)
+		}
+	}
+}
