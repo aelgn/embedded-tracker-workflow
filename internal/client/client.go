@@ -302,6 +302,28 @@ func (c *Client) UpdateIssue(ctx context.Context, ref string, p store.IssuePatch
 	return doPtr[store.Issue](ctx, c, http.MethodPatch, "/issues/"+esc(ref), p)
 }
 
+// ClaimIssues acquires or renews a lease for owner on refs atomically.
+// When ttl is empty, the server default is used.
+func (c *Client) ClaimIssues(ctx context.Context, refs []string, owner, ttl string, renew bool) ([]*store.Issue, []byte, error) {
+	in := struct {
+		Refs  []string `json:"refs"`
+		Owner string   `json:"owner"`
+		TTL   string   `json:"ttl,omitempty"`
+		Renew bool     `json:"renew,omitempty"`
+	}{Refs: refs, Owner: owner, TTL: ttl, Renew: renew}
+	return doVal[[]*store.Issue](ctx, c, http.MethodPost, "/issues/claim", in)
+}
+
+// ReleaseIssue drops the lease on ref and updates its status (defaulting to "open").
+func (c *Client) ReleaseIssue(ctx context.Context, ref, owner string, force bool, status string) (*store.Issue, []byte, error) {
+	in := struct {
+		Owner  string `json:"owner,omitempty"`
+		Force  bool   `json:"force,omitempty"`
+		Status string `json:"status,omitempty"`
+	}{Owner: owner, Force: force, Status: status}
+	return doPtr[store.Issue](ctx, c, http.MethodPost, "/issues/"+esc(ref)+"/release", in)
+}
+
 // AddComment appends a comment to the issue identified by ref.
 func (c *Client) AddComment(ctx context.Context, ref, author, body string) (*store.Comment, []byte, error) {
 	in := struct {

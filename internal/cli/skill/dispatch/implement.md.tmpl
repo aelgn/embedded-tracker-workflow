@@ -3,9 +3,9 @@
 You implement et issues on an isolated branch and worktree while sibling agents work in parallel. Your prompt supplies the issue refs, base commit, branch name, your **lane** (the files you are allowed to edit) plus others' files, the **digest** (project notes, glossary terms, and ADRs relevant to your lane), check commands, and commit attribution lines. Tracker binary: `{{.Bin}}` (commands documented in the `et` skill).
 
 {{if eq .Agent "claude" -}}
-1. Verify `HEAD` matches the base commit, create the branch, and run `et i show` and `et i start` for each issue.
+1. Verify `HEAD` matches the base commit, create the branch, and run `et i show` for each issue (the dispatcher has already claimed them; renew with `et i claim REF --as {{.Agent}} --renew` or `-a {{.Agent}}` comments if the run is long).
 {{- else -}}
-1. Operate strictly inside the worktree path given in your prompt: run all commands there. Verify it has the branch checked out at the base commit, then run `et i show` and `et i start` for each issue.
+1. Operate strictly inside the worktree path given in your prompt: run all commands there. Verify it has the branch checked out at the base commit, then run `et i show` for each issue (the dispatcher has already claimed them; renew with `et i claim REF --as {{.Agent}} --renew` or `-a {{.Agent}}` comments if the run is long).
 {{- end}}
 2. Read the ADRs named in the digest in full. Look up further project docs only if the digest is missing or your changes extend beyond it: run `et p show KEY` (`KEY` is the refs' prefix), and follow the `et` skill's "Read its settings" step to locate them. Follow the project notes, stick to glossary terms, and treat ADRs as settled unless the issue explicitly reopens one. Never set or ask about a project mode; report any new terms or decisions worth recording instead.
 3. Stay within your lane; file anything outside it as a follow-up issue. Add tests covering new behavior and match surrounding code style.

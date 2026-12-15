@@ -24,6 +24,8 @@ et i ls ET -a | -s done -q login | -l auth
 et i ls                                        # Every project: open, in_progress, and review
 et i show ET-1
 et i start ET-1        # Also: review, done, close, reopen (each accepts multiple refs)
+et i claim ET-1 --as claude --ttl 2h               # Acquires/renews a lease; --renew requires a live lease
+et i release ET-1 --as claude                      # Drops lease and sets open (--force overrides another owner)
 et i done ET-1 ET-2 --commit HEAD --where "x.go"   # Comments "fixed in <hash> <subject>" and sets where:
 et i set ET-1 -t "New title" -s open
 et i set ET-1 -l auth                          # Replaces labels; -l "" clears all labels

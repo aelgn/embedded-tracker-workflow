@@ -26,13 +26,15 @@ Implementers run on the session's model; reviewers use {{.Low}}.
 ## 2. Plan a batch
 
 - Fetch candidate issues via `et i ls KEY`, `et i ls KEY -l LABEL` for `{{.Slash}}dispatch LABEL`, or `et i ls KEY --epic REF` for `{{.Slash}}dispatch REF` (where `REF` is an epic in this project or in an epic project such as `EPIC-N`, returning its children in this project). Any children in other projects belong to other repositories: report how many (`et i ls --epic REF`) and leave them untouched. If invoked with no argument while labeled open issues exist, ask once whether to run one label or all. Then inspect each candidate with `et i show`.
-- Epics themselves are never work items in any mode: skip any issue whose `et i show` output has `kind: epic`; only their children are dispatched. Also set aside issues in `in_progress` or `review`, issues blocked on a user decision, or issues requiring capabilities this environment lacks.
+- Epics themselves are never work items in any mode: skip any issue whose `et i show` output has `kind: epic`; only their children are dispatched. Also set aside issues in `in_progress` (including `in_progress (stale)`—leave stale leases for a human to inspect or release), issues with a live lease held by another owner, issues in `review`, issues blocked on a user decision, or issues requiring capabilities this environment lacks.
 - Determine each remaining issue's **lane**—the set of files it will modify—by inspecting the codebase.
 - Lanes within a batch must never overlap: assign issues sharing a file to the same implementer, or defer one to a later batch. Shared append targets (such as README or usage text) count as overlaps.
 - An interface change (function signature, type, CLI flag) affects lanes that call or reference it even if file paths are disjoint: schedule it in an earlier batch or assign it to the same implementer as its callers.
 - Cap each batch at 4 implementers. When builds or tests are resource-heavy, running full builds/tests concurrently across worktrees can exhaust local CPU, RAM, or disk I/O: cap parallelism down to 1–2 implementers (or serialize heavy test runs), have implementers run targeted checks, and prefer running the full test suite once after merging a batch rather than concurrently in every worktree. Share the batch plan briefly with the user and proceed.
 
 ## 3. Dispatch implementers
+
+Before creating worktrees, claim the batch's issues atomically with `et i claim REF... --as {{.Agent}}`. If any issue fails because another owner holds a live lease, drop it from the batch and re-claim the remaining issues.
 
 {{if eq .Agent "claude" -}}
 Launch the batch in a single message, each with `isolation: "worktree"` and `effort: "medium"`. Pass each implementer: "Follow `{{.Dir}}/implement.md`", the issue refs, the home branch's `HEAD` as base, a branch name (`<ref>-<slug>`), its lane and the files owned by others, the digest, the check commands, and this session's commit attribution lines.

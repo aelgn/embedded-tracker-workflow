@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bysse/embedded-tracker-workflow/internal/server"
 	"github.com/bysse/embedded-tracker-workflow/internal/store"
@@ -547,6 +548,18 @@ func TestFlagReads(t *testing.T) {
 			out: []string{"ET-1 [closed]"}},
 		{args: []string{"issue", "show", "ET-1"}, out: []string{"--- agents\nwhere: c.go\n", "--- bot at ", "fixed in "}},
 		{args: []string{"issue", "reopen", "ET-1"}, out: []string{"ET-1 [open]"}},
+		{args: []string{"issue", "claim", "ET-1", "--as", "alice", "--ttl", "1h"},
+			out: []string{"ET-1 [in_progress] claimed by alice until"}},
+		{args: []string{"issue", "claim", "ET-1", "--as", "alice", "--renew", "--ttl", "2h"},
+			out: []string{"ET-1 [in_progress] claimed by alice until"}},
+		{args: []string{"issue", "claim", "ET-1", "--as", "bob"},
+			code: 1, errHas: "leased by alice"},
+		{args: []string{"issue", "ls", "ET"}, out: []string{"LEASE", "alice (until"}},
+		{args: []string{"issue", "show", "ET-1"}, out: []string{"lease: alice (until"}},
+		{args: []string{"issue", "release", "ET-1", "--as", "bob"},
+			code: 1, errHas: "leased by alice"},
+		{args: []string{"issue", "release", "ET-1", "--force", "--status", "open"},
+			out: []string{"ET-1 [open] One"}},
 		{args: []string{"issue", "done", "ET-1"}, out: []string{"ET-1 [done]"}},
 		{args: []string{"issue", "prune", "ET"}, out: []string{"nothing to prune", "for 90 days"}},
 		{args: []string{"issue", "prune", "ET", "--days", "0", "--dry-run"},
@@ -803,5 +816,24 @@ func TestRepoKey(t *testing.T) {
 		{name: "add without project", args: []string{"issue", "add", "x"}, code: 2, errHas: noProject},
 		{name: "show without project", args: []string{"project", "show"}, code: 2, errHas: noProject},
 		{name: "explicit KEY still works", args: []string{"issue", "ls", "OPS"}, out: []string{"OPS-1"}},
+	})
+}
+
+func TestLeaseStaleDisplay(t *testing.T) {
+	startTestServer(t)
+	runSteps(t, []step{
+		{args: []string{"project", "add", "ET"}, out: []string{"created project ET"}},
+		{args: []string{"issue", "add", "ET", "Stale task"}, out: []string{"created ET-1"}},
+		{args: []string{"issue", "claim", "ET-1", "--as", "alice", "--ttl", "10ms"},
+			out: []string{"ET-1 [in_progress] claimed by alice"}},
+	})
+	time.Sleep(25 * time.Millisecond)
+	runSteps(t, []step{
+		{name: "ls marks stale", args: []string{"issue", "ls", "ET"},
+			out: []string{"in_progress (stale)", "alice (expired"}},
+		{name: "show marks stale", args: []string{"issue", "show", "ET-1"},
+			out: []string{"status: in_progress (stale)", "lease: alice (expired"}},
+		{name: "reclaim after expiry", args: []string{"issue", "claim", "ET-1", "--as", "bob", "--ttl", "1h"},
+			out: []string{"ET-1 [in_progress] claimed by bob"}},
 	})
 }

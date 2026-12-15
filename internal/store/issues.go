@@ -12,23 +12,25 @@ import (
 
 // Issue is a numbered work item in a project, referred to as KEY-N.
 type Issue struct {
-	Ref        string     `json:"ref"`
-	Project    string     `json:"project"`
-	Number     int64      `json:"number"`
-	Title      string     `json:"title"`
-	Body       string     `json:"body"`
-	Agents     string     `json:"agents"`
-	Status     string     `json:"status"`
-	Kind       string     `json:"kind"`
-	Labels     []string   `json:"labels"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
-	StartedAt  *time.Time `json:"started_at,omitempty"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Epic       string     `json:"epic,omitempty"`
-	Progress   *Progress  `json:"progress,omitempty"`
-	Children   []*Child   `json:"children,omitempty"`
-	Comments   []*Comment `json:"comments,omitempty"`
+	Ref            string     `json:"ref"`
+	Project        string     `json:"project"`
+	Number         int64      `json:"number"`
+	Title          string     `json:"title"`
+	Body           string     `json:"body"`
+	Agents         string     `json:"agents"`
+	Status         string     `json:"status"`
+	Kind           string     `json:"kind"`
+	Labels         []string   `json:"labels"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	StartedAt      *time.Time `json:"started_at,omitempty"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+	LeaseOwner     string     `json:"lease_owner,omitempty"`
+	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
+	Epic           string     `json:"epic,omitempty"`
+	Progress       *Progress  `json:"progress,omitempty"`
+	Children       []*Child   `json:"children,omitempty"`
+	Comments       []*Comment `json:"comments,omitempty"`
 }
 
 // Progress counts an epic's children. Closed children are excluded from
@@ -84,7 +86,7 @@ type IssueFilter struct {
 }
 
 const issueCols = `i.id, p.key, i.number, i.title, i.body, i.agents, i.status, i.created_at, i.updated_at,
-	i.started_at, i.finished_at,
+	i.started_at, i.finished_at, i.lease_owner, i.lease_expires_at,
 	COALESCE((SELECT group_concat(label, ',') FROM
 		(SELECT label FROM issue_labels WHERE issue_id = i.id ORDER BY label)), ''),
 	CASE WHEN p.kind = '` + EpicKind + `' THEN p.kind ELSE i.kind END,
@@ -137,11 +139,11 @@ func scanIssue(r scanner) (*Issue, int64, error) {
 	var is Issue
 	var id int64
 	var created, updated, labels string
-	var started, finished, epic sql.NullString
+	var started, finished, leaseExpires, epic sql.NullString
 	var pr Progress
 	if err := r.Scan(
 		&id, &is.Project, &is.Number, &is.Title, &is.Body, &is.Agents, &is.Status,
-		&created, &updated, &started, &finished, &labels, &is.Kind, &epic,
+		&created, &updated, &started, &finished, &is.LeaseOwner, &leaseExpires, &labels, &is.Kind, &epic,
 		&pr.Done, &pr.Total, &pr.Closed,
 	); err != nil {
 		return nil, 0, err
@@ -167,6 +169,9 @@ func scanIssue(r scanner) (*Issue, int64, error) {
 		return nil, 0, fmt.Errorf("issue %s: %w", is.Ref, err)
 	}
 	if is.FinishedAt, err = parseNullTS(finished); err != nil {
+		return nil, 0, fmt.Errorf("issue %s: %w", is.Ref, err)
+	}
+	if is.LeaseExpiresAt, err = parseNullTS(leaseExpires); err != nil {
 		return nil, 0, fmt.Errorf("issue %s: %w", is.Ref, err)
 	}
 	return &is, id, nil
@@ -465,6 +470,10 @@ func (s *Store) UpdateIssue(ctx context.Context, ref string, patch IssuePatch) (
 				is.FinishedAt = &now
 			}
 		}
+		if *patch.Status != "in_progress" {
+			is.LeaseOwner = ""
+			is.LeaseExpiresAt = nil
+		}
 	}
 	if patch.Labels != nil {
 		if is.Labels, err = normLabels(*patch.Labels); err != nil {
@@ -481,8 +490,8 @@ func (s *Store) UpdateIssue(ctx context.Context, ref string, patch IssuePatch) (
 		is.UpdatedAt = s.now()
 	}
 
-	query := `UPDATE issues SET title = ?, body = ?, agents = ?, status = ?, updated_at = ?, started_at = ?, finished_at = ?`
-	args := []any{is.Title, is.Body, is.Agents, is.Status, ts(is.UpdatedAt), nullTS(is.StartedAt), nullTS(is.FinishedAt)}
+	query := `UPDATE issues SET title = ?, body = ?, agents = ?, status = ?, updated_at = ?, started_at = ?, finished_at = ?, lease_owner = ?, lease_expires_at = ?`
+	args := []any{is.Title, is.Body, is.Agents, is.Status, ts(is.UpdatedAt), nullTS(is.StartedAt), nullTS(is.FinishedAt), is.LeaseOwner, nullTS(is.LeaseExpiresAt)}
 
 	if patch.Epic != nil || patch.Kind != nil {
 		var pid int64
@@ -563,7 +572,7 @@ func (s *Store) AddComment(ctx context.Context, ref, author, body string) (*Comm
 	}
 	defer tx.Rollback()
 
-	_, id, err := s.getIssue(ctx, tx, ref)
+	is, id, err := s.getIssue(ctx, tx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -574,8 +583,21 @@ func (s *Store) AddComment(ctx context.Context, ref, author, body string) (*Comm
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE issues SET updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
-		return nil, err
+	if author != "" && is.LeaseOwner == author && is.LeaseLive(now) {
+		extended := now.Add(DefaultLeaseTTL)
+		if extended.After(*is.LeaseExpiresAt) {
+			if _, err := tx.ExecContext(ctx, `UPDATE issues SET updated_at = ?, lease_expires_at = ? WHERE id = ?`, ts(now), ts(extended), id); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := tx.ExecContext(ctx, `UPDATE issues SET updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE issues SET updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+			return nil, err
+		}
 	}
 	cid, err := res.LastInsertId()
 	if err != nil {

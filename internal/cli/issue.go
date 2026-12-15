@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bysse/embedded-tracker-workflow/internal/client"
 	"github.com/bysse/embedded-tracker-workflow/internal/store"
@@ -34,7 +35,9 @@ var issueSubs = map[string]string{
 	"add": "add", "new": "add", "create": "add",
 	"show": "show", "get": "show", "view": "show",
 	"set": "set", "edit": "set", "update": "set",
-	"prune": "prune",
+	"claim":   "claim",
+	"release": "release",
+	"prune":   "prune",
 }
 
 // issueFlags returns the subcommand-specific flags for issue.
@@ -74,6 +77,18 @@ func issueFlags(sub string) []flagSpec {
 			{long: "label", short: "l", value: true, labels: true, desc: "new labels"},
 			{long: "epic", value: true, epics: true, desc: `new epic (ref; "" clears it)`},
 			{long: "kind", value: true, values: store.IssueKinds, desc: "new issue kind"},
+		}
+	case "claim":
+		return []flagSpec{
+			{long: "as", value: true, desc: "lease owner name"},
+			{long: "ttl", value: true, def: "2h", desc: "lease duration (e.g. 2h, 30m)"},
+			{long: "renew", desc: "only extend an existing live lease held by --as"},
+		}
+	case "release":
+		return []flagSpec{
+			{long: "as", value: true, desc: "lease owner name"},
+			{long: "force", short: "f", desc: "release even if leased by another owner"},
+			{long: "status", short: "s", value: true, def: "open", values: store.Statuses, desc: "target status"},
 		}
 	case "prune":
 		return []flagSpec{
@@ -138,6 +153,25 @@ func (e *env) issue(args []string) error {
 	case "show":
 		if len(pos) != 1 {
 			return usageErr("usage: et issue show REF")
+		}
+	case "claim":
+		if len(pos) == 0 {
+			return usageErr("usage: et issue claim REF... --as NAME [--ttl DURATION] [--renew]")
+		}
+		if strings.TrimSpace(fv.str("as")) == "" {
+			return usageErr("issue claim: --as NAME is required")
+		}
+		if ttl := fv.str("ttl"); ttl != "" {
+			if d, err := time.ParseDuration(ttl); err != nil || d <= 0 {
+				return usageErr("issue claim: --ttl must be a positive duration (e.g. 2h, 30m)")
+			}
+		}
+	case "release":
+		if len(pos) != 1 {
+			return usageErr("usage: et issue release REF [--as NAME] [--force] [-s STATUS]")
+		}
+		if s := fv.str("status"); s != "" && !slices.Contains(store.Statuses, s) {
+			return usageErr("issue release: unknown status %q", s)
 		}
 	case "prune":
 		if len(pos) > 1 {
@@ -240,16 +274,30 @@ func (e *env) issue(args []string) error {
 			return nil
 		}
 		epics := slices.ContainsFunc(is, func(i *store.Issue) bool { return i.Progress != nil })
+		leased := slices.ContainsFunc(is, func(i *store.Issue) bool { return i.LeaseOwner != "" })
+		now := time.Now()
 		tw := e.table()
+		var hdr strings.Builder
+		hdr.WriteString("REF\tSTATUS")
 		if epics {
-			fmt.Fprintln(tw, "REF\tSTATUS\tPROGRESS\tUPDATED\tLABELS\tTITLE")
-		} else {
-			fmt.Fprintln(tw, "REF\tSTATUS\tUPDATED\tLABELS\tTITLE")
+			hdr.WriteString("\tPROGRESS")
 		}
+		if leased {
+			hdr.WriteString("\tLEASE")
+		}
+		hdr.WriteString("\tUPDATED\tLABELS\tTITLE")
+		fmt.Fprintln(tw, hdr.String())
 		for _, i := range is {
-			fmt.Fprintf(tw, "%s\t%s\t", i.Ref, i.Status)
+			st := i.Status
+			if i.LeaseStale(now) {
+				st += " (stale)"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t", i.Ref, st)
 			if epics {
 				fmt.Fprintf(tw, "%s\t", progressCell(i.Progress))
+			}
+			if leased {
+				fmt.Fprintf(tw, "%s\t", leaseCell(i, now))
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s\n", i.UpdatedAt.Local().Format(timeFormat), strings.Join(i.Labels, ","), oneLine(i.Title, 70))
 		}
@@ -300,6 +348,33 @@ func (e *env) issue(args []string) error {
 			epic, _, _ = c.GetIssue(e.ctx, is.Epic)
 		}
 		e.printIssue(is, epic)
+		return nil
+
+	case "claim":
+		is, raw, err := c.ClaimIssues(e.ctx, pos, fv.str("as"), fv.str("ttl"), fv.bool("renew"))
+		if err != nil {
+			return err
+		}
+		if cf.json {
+			e.printRaw(raw)
+			return nil
+		}
+		for _, i := range is {
+			fmt.Fprintf(e.stdout, "%s [%s] claimed by %s until %s  %s\n",
+				i.Ref, i.Status, i.LeaseOwner, i.LeaseExpiresAt.Local().Format(timeFormat), i.Title)
+		}
+		return nil
+
+	case "release":
+		is, raw, err := c.ReleaseIssue(e.ctx, pos[0], fv.str("as"), fv.bool("force"), fv.str("status"))
+		if err != nil {
+			return err
+		}
+		if cf.json {
+			e.printRaw(raw)
+			return nil
+		}
+		fmt.Fprintf(e.stdout, "%s [%s] %s\n", is.Ref, is.Status, is.Title)
 		return nil
 
 	case "prune":
@@ -419,7 +494,19 @@ func (e *env) patchIssue(c *client.Client, cf *clientFlags, ref string, patch st
 }
 
 func (e *env) printIssue(is, epic *store.Issue) {
-	e.printHeader(is.Ref, is.Title, is.Status, is.CreatedAt, is.UpdatedAt)
+	now := time.Now()
+	st := is.Status
+	if is.LeaseStale(now) {
+		st += " (stale)"
+	}
+	e.printHeader(is.Ref, is.Title, st, is.CreatedAt, is.UpdatedAt)
+	if is.LeaseOwner != "" && is.LeaseExpiresAt != nil {
+		if is.LeaseStale(now) {
+			fmt.Fprintf(e.stdout, "lease: %s (expired %s)\n", is.LeaseOwner, is.LeaseExpiresAt.Local().Format(timeFormat))
+		} else {
+			fmt.Fprintf(e.stdout, "lease: %s (until %s)\n", is.LeaseOwner, is.LeaseExpiresAt.Local().Format(timeFormat))
+		}
+	}
 	if is.Kind == store.EpicKind {
 		fmt.Fprintf(e.stdout, "kind: %s\n", is.Kind)
 	}
@@ -466,6 +553,21 @@ func progressCell(p *store.Progress) string {
 		return ""
 	}
 	return fmt.Sprintf("%d/%d", p.Done, p.Total)
+}
+
+func leaseCell(is *store.Issue, now time.Time) string {
+	if is.LeaseOwner == "" || is.LeaseExpiresAt == nil {
+		return ""
+	}
+	exp := is.LeaseExpiresAt.Local()
+	ts := exp.Format(timeFormat)
+	if exp.Year() == now.Local().Year() && exp.YearDay() == now.Local().YearDay() {
+		ts = exp.Format("15:04")
+	}
+	if is.LeaseStale(now) {
+		return fmt.Sprintf("%s (expired %s)", is.LeaseOwner, ts)
+	}
+	return fmt.Sprintf("%s (until %s)", is.LeaseOwner, ts)
 }
 
 func progressText(p *store.Progress) string {

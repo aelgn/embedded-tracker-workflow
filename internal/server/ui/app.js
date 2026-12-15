@@ -538,9 +538,27 @@ function sortTime(i) {
   return [el("span", { class: "time small muted", title: `${what} ${when(i[field])}` }, shortWhen(i[field]))];
 }
 
+function isLeaseStale(i) {
+  return !!(i.lease_owner && i.lease_expires_at && new Date(i.lease_expires_at) <= new Date());
+}
+
+function leaseTag(i) {
+  if (!i.lease_owner || !i.lease_expires_at) return [];
+  const stale = isLeaseStale(i);
+  const label = stale ? `${i.lease_owner} (stale)` : i.lease_owner;
+  const title = stale
+    ? `Lease expired ${when(i.lease_expires_at)}`
+    : `Leased by ${i.lease_owner} until ${when(i.lease_expires_at)}`;
+  return [el("span", { class: `tag lease${stale ? " stale" : ""}`, title }, label)];
+}
+
+function badgeText(i) {
+  return isLeaseStale(i) ? `${statusText(i.status)} (stale)` : statusText(i.status);
+}
+
 function issueRow(i) {
   const isEpic = i.kind === "epic";
-  const sub = [...epicPill(i), ...epicProgress(i), ...labelTags(i), ...sortTime(i)];
+  const sub = [...epicPill(i), ...epicProgress(i), ...leaseTag(i), ...labelTags(i), ...sortTime(i)];
   return el(
     "li",
     { "data-ref": i.ref, ...(i.epic ? { "data-epic": i.epic } : {}), class: isEpic ? "epic" : "" },
@@ -549,7 +567,7 @@ function issueRow(i) {
       { href: `#/${i.ref}` },
       el("span", { class: "ref" }, isEpic ? `◆ ${i.ref}` : i.ref),
       el("span", { class: "title" }, i.title),
-      el("span", { class: `badge ${i.status}` }, statusText(i.status)),
+      el("span", { class: `badge ${i.status}` }, badgeText(i)),
       ...(sub.length ? [el("span", { class: "sub" }, ...sub)] : [])
     )
   );
@@ -571,9 +589,10 @@ function issueCard(i) {
         "span",
         { class: "foot" },
         el("span", { class: "ref" }, i.ref),
+        ...leaseTag(i),
         ...labelTags(i),
         ...sortTime(i),
-        el("span", { class: `badge ${i.status}` }, statusText(i.status))
+        el("span", { class: `badge ${i.status}` }, badgeText(i))
       )
     )
   );
@@ -934,6 +953,15 @@ function renderIssue(i) {
   $("back").href = `#/${state.project}`;
   $("issue-title").textContent = i.title;
   $("issue-meta").textContent = `Created ${when(i.created_at)} · updated ${when(i.updated_at)}`;
+  const hasLease = !!(i.lease_owner && i.lease_expires_at);
+  $("issue-lease").hidden = !hasLease;
+  if (hasLease) {
+    const stale = isLeaseStale(i);
+    $("issue-lease").classList.toggle("stale", stale);
+    $("issue-lease-text").textContent = stale
+      ? `Leased by ${i.lease_owner} (expired ${when(i.lease_expires_at)})`
+      : `Leased by ${i.lease_owner} until ${when(i.lease_expires_at)}`;
+  }
   $("issue-body").replaceChildren(i.body ? md(i.body) : "No description.");
   $("issue-body").classList.toggle("muted", !i.body);
 
@@ -998,6 +1026,23 @@ async function patchIssue(patch) {
       renderEpicPicker(i);
     },
   });
+  await loadIssues();
+}
+
+async function releaseIssue() {
+  const ref = state.ref;
+  if (!ref) return;
+  drawn.issue = "";
+  ++seqs.issue;
+  let data;
+  try {
+    data = await api("POST", `/issues/${ref}/release`, { force: true });
+  } catch (err) {
+    if (ref === state.ref) await loadIssue().catch(() => {});
+    throw err;
+  }
+  ++seqs.issue;
+  if (ref === state.ref) renderIssue(data);
   await loadIssues();
 }
 
@@ -1308,6 +1353,7 @@ function init() {
 
   $("issue-labels").addEventListener("change", (e) => guard(() => patchIssue({ labels: splitLabels(e.target.value) })));
   $("issue-status").addEventListener("change", (e) => guard(() => patchIssue({ status: e.target.value })));
+  $("issue-release-button").addEventListener("click", () => guard(releaseIssue));
   $("issue-kind").addEventListener("change", (e) =>
     guard(async () => {
       await patchIssue({ kind: e.target.value });

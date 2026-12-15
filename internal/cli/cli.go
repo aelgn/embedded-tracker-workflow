@@ -111,6 +111,13 @@ Issues (alias i; referenced as KEY-N, e.g. ET-12):
                                      git revision REV, resolved in the current directory,
                                      on each issue; --where replaces the agents field's
                                      where: line and keeps the others)
+  et issue claim REF... --as NAME [--ttl 2h] [--renew]
+                                     (acquires or renews a lease and sets in_progress;
+                                     fails if another owner holds a live lease; --renew
+                                     requires an existing live lease held by NAME)
+  et issue release REF [--as NAME] [-f|--force] [-s|--status open]
+                                     (drops the lease and sets status, default open;
+                                     --force overrides another owner's live lease)
   et issue prune [KEY] [--days N] [-n|--dry-run]
                                      (deletes done/closed issues not updated for N days,
                                      default 90; never a project's highest-numbered issue)

@@ -12,6 +12,10 @@ _Avoid_: repo (when referring to the project itself), board, workspace
 A single unit of work in a project, carrying a title, a body, a status, and comments.
 _Avoid_: ticket, task, card
 
+**Lease**:
+A time-limited claim on an issue recording an owner and expiry timestamp, acquired with `et i claim` to prevent concurrent work across harnesses. An expired lease marks the issue stale without silently changing its status.
+_Avoid_: lock, reservation, assignment
+
 **Review** (status):
 The status of an issue after an agent finishes implementing it and it awaits human verification (such as a manual test, sandbox run, or deploy) before moving to done. Distinct from a dispatch reviewer's inspection of a branch.
 _Avoid_: pending, waiting, blocked

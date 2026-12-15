@@ -77,11 +77,11 @@ var cmdSpecs = []cmdSpec{
 	},
 	{
 		name: "issue", aliases: []string{"issues", "i"}, desc: "manage issues",
-		subs:     []string{"ls", "add", "show", "set", "start", "review", "done", "close", "reopen", "prune"},
+		subs:     []string{"ls", "add", "show", "set", "start", "review", "done", "close", "reopen", "claim", "release", "prune"},
 		subFlags: issueFlags, client: true,
 		args: func(sub string, n int) string {
 			switch {
-			case statusShortcuts[sub] != "": // REF...
+			case statusShortcuts[sub] != "" || issueSubs[sub] == "claim": // REF...
 				return "ref"
 			case n != 0:
 				return ""

@@ -265,6 +265,16 @@ section { overflow: auto; padding: 16px; }
   color: var(--muted);
   white-space: nowrap;
 }
+.tag.lease { color: var(--in_progress); border-color: color-mix(in srgb, var(--in_progress) 40%, var(--border)); }
+.tag.lease.stale { font-style: italic; color: var(--muted); border-color: var(--border); }
+.issue-lease {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--in_progress);
+}
+.issue-lease.stale { color: var(--muted); font-style: italic; }
 #issue-labels { width: 100%; margin-bottom: 12px; }
 
 .issue-epic { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

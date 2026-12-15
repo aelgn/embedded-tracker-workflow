@@ -105,6 +105,8 @@ func New(s *store.Store, allow []netip.Prefix, hosts []string, logger *log.Logge
 
 	mux.HandleFunc("GET /issues/{ref}", srv.getIssue)
 	mux.HandleFunc("PATCH /issues/{ref}", srv.updateIssue)
+	mux.HandleFunc("POST /issues/claim", srv.claimIssues)
+	mux.HandleFunc("POST /issues/{ref}/release", srv.releaseIssue)
 	mux.HandleFunc("GET /issues/{ref}/comments", srv.listComments)
 	mux.HandleFunc("POST /issues/{ref}/comments", srv.addComment)
 
@@ -373,6 +375,50 @@ func (s *Server) updateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	is, err := s.store.UpdateIssue(r.Context(), r.PathValue("ref"), in)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, is)
+}
+
+func (s *Server) claimIssues(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Refs  []string `json:"refs"`
+		Owner string   `json:"owner"`
+		TTL   string   `json:"ttl"`
+		Renew bool     `json:"renew"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var ttl time.Duration
+	if in.TTL != "" {
+		d, err := time.ParseDuration(in.TTL)
+		if err != nil || d <= 0 {
+			writeErr(w, http.StatusBadRequest, "invalid ttl: must be a positive duration such as 2h or 30m")
+			return
+		}
+		ttl = d
+	}
+	is, err := s.store.ClaimIssues(r.Context(), in.Refs, in.Owner, ttl, in.Renew)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, is)
+}
+
+func (s *Server) releaseIssue(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Owner  string `json:"owner"`
+		Force  bool   `json:"force"`
+		Status string `json:"status"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	is, err := s.store.ReleaseIssue(r.Context(), r.PathValue("ref"), in.Owner, in.Force, in.Status)
 	if err != nil {
 		s.fail(w, err)
 		return
