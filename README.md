@@ -8,11 +8,20 @@ The skills and workflow are inspired by [mattpocock/skills](https://github.com/m
 
 ### Prerequisites
 
-Install [mise](https://mise.jdx.dev/) (or install Go 1.26+ and `just` directly), then install the pinned toolchain:
+Install [mise](https://mise.jdx.dev/) (`brew install mise` on macOS), or install Go 1.26+ and `just` directly. Then activate mise in your shell so the tools it installs are on `PATH`, and open a new terminal (for bash, use `~/.bashrc` and `mise activate bash`; see [mise activation](https://mise.jdx.dev/getting-started.html#activate-mise)):
 
 ```sh
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
+```
+
+From the repository, trust its `mise.toml` (mise ignores config files in a fresh clone until you do) and install the pinned toolchain:
+
+```sh
+mise trust
 mise install
 ```
+
+Without activation, `just` and `go` report "command not found"; run them through mise instead, for example `mise exec -- just setup`. If `et` isn't found after installing, add `~/.local/bin` to your `PATH`.
 
 The background service runs under systemd on Linux (on WSL2, enable systemd first) and as a launchd agent on macOS (see [Install](docs/install.md)).
 

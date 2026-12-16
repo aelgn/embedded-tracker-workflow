@@ -3,7 +3,8 @@
 ## Build
 
 ```sh
-mise install            # Install Go and just versions pinned in mise.toml
+mise trust              # Trust mise.toml (once per clone)
+mise install            # Install Go and just versions pinned in mise.toml (activate mise first; see README)
 just                    # List available recipes
 just build              # Build ./et
 just lint               # Run gofmt check, go vet, and staticcheck (pinned in go.mod)
