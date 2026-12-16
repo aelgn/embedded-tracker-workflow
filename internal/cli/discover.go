@@ -30,11 +30,25 @@ const socketRel = "embedded-tracker/tracker.sock"
 // runtimeSocket keeps $XDG_RUNTIME_DIR unexpanded for help text and sandbox specs.
 const runtimeSocket = "$XDG_RUNTIME_DIR/" + socketRel
 
+// socketHelpDefault is the default socket as help text shows it.
+func socketHelpDefault() string {
+	if goos == "darwin" {
+		return "~/.local/state/" + socketRel
+	}
+	return runtimeSocket
+}
+
 // defaultSocketPath returns $XDG_RUNTIME_DIR/embedded-tracker/tracker.sock,
-// falling back to /tmp/embedded-tracker-<uid>/tracker.sock.
+// falling back to /tmp/embedded-tracker-<uid>/tracker.sock, or on macOS
+// to $XDG_STATE_HOME (else ~/.local/state)/embedded-tracker/tracker.sock:
+// macOS's per-user temp directory is long and pruned of files unused for
+// days, which would take a long-running server's socket.
 func defaultSocketPath() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
 		return filepath.Join(dir, filepath.FromSlash(socketRel))
+	}
+	if goos == "darwin" {
+		return filepath.Join(envOr("XDG_STATE_HOME", filepath.Join(homeDir(), ".local", "state")), filepath.FromSlash(socketRel))
 	}
 	return filepath.Join(os.TempDir(), fmt.Sprintf("embedded-tracker-%d", os.Getuid()), "tracker.sock")
 }

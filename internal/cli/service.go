@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -18,13 +20,21 @@ import (
 
 const unitName = "embedded-tracker"
 
+// goos is runtime.GOOS; a variable so tests can exercise each backend.
+var goos = runtime.GOOS
+
+// launchd reports whether the service is a launchd agent (macOS) rather
+// than systemd user units.
+func launchd() bool { return goos == "darwin" }
+
 // The systemd units `et install service` writes.
 const (
 	socketUnit  = unitName + ".socket"
 	serviceUnit = unitName + ".service"
 )
 
-// serviceOpts configures the systemd units written by `et install service`.
+// serviceOpts configures the service `et install service` writes: systemd
+// units, or a launchd agent on macOS.
 type serviceOpts struct {
 	bin    string // installed et binary the service runs
 	addr   string // TCP ListenStream ("" disables TCP)
@@ -47,11 +57,11 @@ func unitFlags() []flagSpec {
 		},
 		{
 			long: "socket", short: "s", value: true, file: true,
-			desc: "unix socket path", help: "unix socket path (default " + runtimeSocket + ")",
+			desc: "unix socket path", help: "unix socket path (default " + socketHelpDefault() + ")",
 		},
 		{
 			long: "db", short: "d", value: true, file: true, desc: "SQLite database path",
-			help: "SQLite database path (default: the systemd manager's $XDG_DATA_HOME (else ~/.local/share)/embedded-tracker/tracker.db)",
+			help: dbHelp(),
 		},
 		{
 			long: "prune-days", value: true, desc: "prune age in days",
@@ -62,6 +72,16 @@ func unitFlags() []flagSpec {
 			help: "check GitHub for newer releases on this interval (0 disables; default " + defaultUpdateCheck + ")",
 		},
 	}, accessFlags...)
+}
+
+// dbHelp is the help for `et install --db`. systemd units resolve the
+// default in the user manager's environment; the launchd agent is given
+// the path the CLI resolves.
+func dbHelp() string {
+	if launchd() {
+		return "SQLite database path (default $XDG_DATA_HOME (else ~/.local/share)/embedded-tracker/tracker.db)"
+	}
+	return "SQLite database path (default: the systemd manager's $XDG_DATA_HOME (else ~/.local/share)/embedded-tracker/tracker.db)"
 }
 
 // bindFlags registers specs on fs like the package's bindFlags, keeping
@@ -87,10 +107,14 @@ func (o *serviceOpts) bindFlags(fs *flag.FlagSet, specs []flagSpec) *flagValues 
 }
 
 // socketPath is where the unix socket ends up on this host: --socket, or
-// the unit's default %t/embedded-tracker/tracker.sock.
+// the unit's default %t/embedded-tracker/tracker.sock (under launchd, the
+// CLI's default socket).
 func (o *serviceOpts) socketPath() string {
 	if o.socket != "" {
 		return o.socket
+	}
+	if launchd() {
+		return defaultSocketPath()
 	}
 	return filepath.Join(unitRuntimeDir(), filepath.FromSlash(socketRel))
 }
@@ -133,6 +157,9 @@ func unitRuntimeDir() string {
 // XDG_DATA_HOME can differ from ours (set in a shell rc only, or the
 // reverse). If the manager doesn't answer, it falls back to ours.
 func unitDBPath() string {
+	if launchd() {
+		return store.DefaultPath()
+	}
 	vars, ok := managerEnv()
 	if !ok {
 		return store.DefaultPath()
@@ -267,19 +294,27 @@ func listenPath(p string) (string, error) {
 	if !strings.HasPrefix(p, "/") {
 		return "", fmt.Errorf("socket path %q must be absolute", p)
 	}
-	if len(p) > maxSocketPath {
-		return "", fmt.Errorf("socket path %q is %d bytes; unix sockets allow at most %d", p, len(p), maxSocketPath)
+	if max := maxSocketPath(); len(p) > max {
+		return "", fmt.Errorf("socket path %q is %d bytes; unix sockets allow at most %d", p, len(p), max)
 	}
 	return strings.ReplaceAll(p, "%", "%%"), nil
 }
 
-// maxSocketPath is the longest unix socket path Linux accepts: sun_path is
-// 108 bytes, including the terminating NUL.
-const maxSocketPath = 107
+// maxSocketPath is the longest unix socket path the OS accepts: sun_path
+// is 108 bytes on Linux and 104 on macOS, including the terminating NUL.
+func maxSocketPath() int {
+	if goos == "darwin" {
+		return 103
+	}
+	return 107
+}
 
 func unitDir() string {
 	return filepath.Join(envOr("XDG_CONFIG_HOME", filepath.Join(homeDir(), ".config")), "systemd", "user")
 }
+
+// serviceSubs are the subcommands of `et service`.
+var serviceSubs = []string{"status", "start", "stop", "restart", "logs"}
 
 func (e *env) service(args []string) error {
 	if len(args) == 0 {
@@ -298,9 +333,19 @@ func (e *env) service(args []string) error {
 		return usageErr("service %s: unexpected argument %q", args[0], pos[0])
 	}
 
+	if !slices.Contains(serviceSubs, args[0]) {
+		return usageErr("service: unknown subcommand %q", args[0])
+	}
+	if launchd() {
+		return e.launchdService(args[0])
+	}
 	switch args[0] {
 	case "status":
 		return e.run("systemctl", "--user", "status", "--no-pager", socketUnit, serviceUnit)
+	case "start":
+		return e.run("systemctl", "--user", "start", socketUnit, serviceUnit)
+	case "stop":
+		return e.run("systemctl", "--user", "stop", socketUnit, serviceUnit)
 	case "restart":
 		return e.run("systemctl", "--user", "restart", serviceUnit)
 	case "logs":
@@ -344,6 +389,9 @@ func requireSystemd() error {
 }
 
 func (e *env) serviceInstall(o *serviceOpts) error {
+	if launchd() {
+		return e.launchdInstall(o)
+	}
 	if err := requireSystemd(); err != nil {
 		return err
 	}
@@ -414,6 +462,9 @@ func (e *env) serviceInstall(o *serviceOpts) error {
 }
 
 func (e *env) serviceUninstall() error {
+	if launchd() {
+		return e.launchdUninstall()
+	}
 	if err := requireSystemd(); err != nil {
 		return err
 	}

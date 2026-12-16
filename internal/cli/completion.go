@@ -127,8 +127,8 @@ var cmdSpecs = []cmdSpec{
 		subs: installTargets, optSub: true,
 	},
 	{
-		name: "service", desc: "the systemd user service",
-		subs: []string{"status", "restart", "logs"},
+		name: "service", desc: "the background service",
+		subs: serviceSubs,
 	},
 	{
 		name: "completion", desc: "shell completion script",

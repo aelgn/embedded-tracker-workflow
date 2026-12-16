@@ -6,7 +6,7 @@ go build -o et ./cmd/et && ./et install     # or: just setup
 
 `et install` configures everything directly from the binary and is safe to run repeatedly. It provides two sub-targets, and running without a target installs both:
 
-- **`et install service`** copies `et` to `~/.local/bin/et` (`--prefix` overrides the prefix) and sets up a **socket-activated systemd user service**: `embedded-tracker.socket` owns the unix socket (and TCP port) and activates `embedded-tracker.service` on demand. Because systemd holds the socket, restarting or upgrading the server preserves the socket so running sandboxes with it mounted keep their connection. It accepts the same `--addr`, `--socket`, `--db`, `--allow`, `--host`, and `--prune-days` flags as [`et serve`](server.md#run-the-server) (`--addr ""` configures a socket-only server), and enables user lingering so the service persists across logouts. If `sandbox` is on `PATH`, it also runs `sandbox config --add-socket` so new sandbox sessions mount the socket at `/run/sandbox/embedded-tracker.sock` with `TRACKER_SOCKET` pointing to it.
+- **`et install service`** copies `et` to `~/.local/bin/et` (`--prefix` overrides the prefix) and sets up a **socket-activated systemd user service**: `embedded-tracker.socket` owns the unix socket (and TCP port) and activates `embedded-tracker.service` on demand. Because systemd holds the socket, restarting or upgrading the server preserves the socket so running sandboxes with it mounted keep their connection. It accepts the same `--addr`, `--socket`, `--db`, `--allow`, `--host`, and `--prune-days` flags as [`et serve`](server.md#run-the-server) (`--addr ""` configures a socket-only server), and enables user lingering so the service persists across logouts. On macOS it instead writes a launchd agent, `~/Library/LaunchAgents/com.github.bysse.embedded-tracker.plist`, that runs `et serve` at login and restarts it if it fails, logging to `~/Library/Logs/embedded-tracker.log` (moved to `.log.1` past 10 MB when the service is next started); there is no socket activation, so each restart recreates the socket, which Docker Desktop's socket forwarding tolerates (see [ADR 0009](adr/0009-launchd-agent-on-macos.md)). The agent runs only while you are logged in. If `sandbox` is on `PATH`, it also runs `sandbox config --add-socket` so new sandbox sessions mount the socket at `/run/sandbox/embedded-tracker.sock` with `TRACKER_SOCKET` pointing to it.
 - **`et install agents`** installs the skills, instructions, and (where supported) session hooks for each detected agent: [Claude Code](#claude-code) when `~/.claude` exists or `claude` is on `PATH`, [Antigravity](#antigravity) when `~/.gemini` exists or `agy` is on `PATH`, and [Codex](#codex) when `~/.codex` exists or `codex` is on `PATH`.
 
 The install prefix, service flags, and `--sandbox-bin` are saved in `~/.config/embedded-tracker/install.json`, so subsequent runs modify only the flags you explicitly pass. Whichever target you install, `et` also refreshes the other target if already installed, keeping binaries and plugins aligned after a rebuild (`et install` or `just update`).
@@ -15,12 +15,12 @@ Builds identify themselves by git commit hash and commit date (for example, `89f
 
 ```sh
 et version                      # Print this binary's version and the running server's version
-et service status               # Also: restart, logs
+et service status               # Also: start, stop, restart, logs
 et uninstall [service|agents]   # Keeps the binary, database, and saved settings
 just update                     # Rebuild and refresh everything installed (socket stays up)
 ```
 
-On WSL2, enable systemd before installing the service: add `[boot]` / `systemd=true` to `/etc/wsl.conf`, then run `wsl --shutdown`.
+On WSL2, enable systemd before installing the service: add `[boot]` / `systemd=true` to `/etc/wsl.conf`, then run `wsl --shutdown`. On macOS, `et service stop` unloads the agent (it starts again at the next login or with `et service start`) and `et service logs` follows the log file.
 
 ## Claude Code
 
@@ -87,7 +87,7 @@ To disable session reporting while keeping the skills, set `ET_SESSION_REPORT=of
 
 ## Reaching it from a sandboxed container
 
-After running `et install service` with `sandbox` on `PATH`, containers work out of the box (`et status` reports whether the socket is registered). The sandbox launcher bind-mounts the socket and sets `TRACKER_SOCKET`, CLI auto-discovery picks it up, and the mounted plugin provides the static binary at `~/.claude/skills/et/bin/et`. The sandbox requires `share-skills` (enabled by default) to see `~/.claude/skills` and `share-claude-md` for the instructions block. Both mounts are read-only, so run `et install` on the host and running sandboxes pick up updates immediately. Updating restarts only the service, leaving the socket unit untouched unless `--addr` or `--socket` changed, so active sandboxes keep their connection.
+After running `et install service` with `sandbox` on `PATH`, containers work out of the box (`et status` reports whether the socket is registered). The sandbox launcher bind-mounts the socket and sets `TRACKER_SOCKET`, CLI auto-discovery picks it up, and the mounted plugin provides the static binary at `~/.claude/skills/et/bin/et`. The sandbox requires `share-skills` (enabled by default) to see `~/.claude/skills` and `share-claude-md` for the instructions block. Both mounts are read-only, so run `et install` on the host and running sandboxes pick up updates immediately. Updating restarts only the service, leaving the socket unit untouched unless `--addr` or `--socket` changed, so active sandboxes keep their connection. On macOS the restart recreates the socket, but Docker Desktop forwards a mounted socket by path, so running containers reconnect to the new server.
 
 For other container setups, bind-mount the unix socket and set `TRACKER_URL=unix:///path` or `TRACKER_SOCKET`. Over **TCP**, no configuration is needed when `TRACKER_URL` is unset; the CLI probes endpoints in order and uses the first whose `/healthz` responds:
 

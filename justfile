@@ -42,24 +42,25 @@ run *args: build
 
 # Install the binary to $PREFIX/bin (default ~/.local/bin)
 install: build
-    install -Dm755 et "{{ bin }}"
+    mkdir -p "$(dirname "{{ bin }}")"
+    install -m755 et "{{ bin }}"
 
 # Remove the installed binary (keeps the database)
 uninstall: service-uninstall
     rm -f "{{ bin }}"
     @echo "removed {{ bin }}"
 
-# Everything: binary, systemd service, sandbox socket, agents' skills (args go to `et install`)
+# Everything: binary, service (systemd, or launchd on macOS), sandbox socket, agents' skills (args go to `et install`)
 [positional-arguments]
 setup *args: build
     ./et install --prefix "{{ prefix }}" "$@"
 
-# Install and start the socket-activated systemd user service
+# Install and start the service (systemd user units, or a launchd agent on macOS)
 [positional-arguments]
 service-install *args: build
     ./et install service --prefix "{{ prefix }}" "$@"
 
-# Stop, disable and remove the systemd user service
+# Stop and remove the service
 service-uninstall:
     if [ -x "{{ bin }}" ]; then "{{ bin }}" uninstall service; fi
 
@@ -68,12 +69,24 @@ update: build
     ./et install
 
 # Start the service (and its socket)
+[linux]
 start:
     systemctl --user start {{ unit }}.socket {{ unit }}
 
+# Start the service
+[macos]
+start:
+    "{{ bin }}" service start
+
 # Stop the service and its socket
+[linux]
 stop:
     systemctl --user stop {{ unit }}.socket {{ unit }}
+
+# Stop the service
+[macos]
+stop:
+    "{{ bin }}" service stop
 
 # Restart the service
 restart:

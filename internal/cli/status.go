@@ -66,11 +66,11 @@ func (e *env) statusRows(self build) []statusRow {
 
 	service := serviceInstalled()
 	if service {
-		rows = append(rows, statusRow{
-			name:   "service",
-			state:  "installed",
-			detail: fmt.Sprintf("socket %s, service %s", unitState(socketUnit), unitState(serviceUnit)),
-		})
+		detail := fmt.Sprintf("socket %s, service %s", unitState(socketUnit), unitState(serviceUnit))
+		if launchd() {
+			detail = "launchd agent " + launchdStatus().String()
+		}
+		rows = append(rows, statusRow{name: "service", state: "installed", detail: detail})
 		sock := cfg.opts().socketPath()
 		r := statusRow{name: "socket", state: "present", detail: sock}
 		if !fileExists(sock) {

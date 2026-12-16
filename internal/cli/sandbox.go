@@ -20,6 +20,10 @@ var sandboxBinFlag = flagSpec{long: "sandbox-bin", value: true, def: "sandbox", 
 func sandboxSocketSpec(hostSocket string) string {
 	if hostSocket == "" {
 		hostSocket = runtimeSocket
+		// No XDG_RUNTIME_DIR on macOS: name the socket the agent serves.
+		if launchd() {
+			hostSocket = defaultSocketPath()
+		}
 	}
 	return hostSocket + ":" + containerSocket + "=TRACKER_SOCKET"
 }

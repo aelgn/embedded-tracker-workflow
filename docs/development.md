@@ -24,7 +24,7 @@ internal/server/     HTTP handlers, IP allowlist, host/cross-origin guards, requ
   ui/                Embedded single-page web UI (index.html, app.js, style.css)
 internal/sessions/   In-memory registry of agent sessions reported via `et __hook`
 internal/client/     Typed HTTP client
-internal/cli/        CLI subcommands, systemd/sandbox/skill setup, shell completion
+internal/cli/        CLI subcommands, systemd/launchd/sandbox/skill setup, shell completion
   skill/NAME/        Agent skill templates; each FILE.tmpl installs as PLUGIN/skills/NAME/FILE
   plugin/AGENT/      Per-agent plugin manifests and hooks (claude, antigravity, codex)
   completion/        Bash, zsh, and fish completion templates
