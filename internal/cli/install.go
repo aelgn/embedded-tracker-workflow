@@ -329,7 +329,13 @@ var agents = []agent{
 			if err := e.pluginInstall(claudePlugin(), src); err != nil {
 				return err
 			}
-			return e.claudeMDInstall(defaultClaudeMD())
+			if err := e.claudeMDInstall(defaultClaudeMD()); err != nil {
+				return err
+			}
+			if !claudeSandboxApplies() {
+				return nil
+			}
+			return e.claudeSandboxInstall(defaultClaudeSettings(), claudeSandboxSocket())
 		},
 		uninstall: func(e *env) error {
 			if err := e.removeLegacyClaude(); err != nil {
@@ -337,6 +343,11 @@ var agents = []agent{
 			}
 			if err := e.pluginUninstall(claudePlugin()); err != nil {
 				return err
+			}
+			if claudeSandboxApplies() {
+				if err := e.claudeSandboxUninstall(defaultClaudeSettings(), claudeSandboxSocket()); err != nil {
+					return err
+				}
 			}
 			if !fileExists(defaultClaudeMD()) {
 				return nil
